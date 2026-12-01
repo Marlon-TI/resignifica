@@ -57,6 +57,7 @@
         <section class="card" id="backup"><h2>Backup</h2>
           <p>Use o backup para trocar de aparelho ou se proteger contra perda de dados. O arquivo fica <strong>criptografado com uma senha de backup</strong> que você escolhe. Sem essa senha, ninguém consegue abrir o arquivo, nem você.</p>
           <p class="muted">${s.lastBackupAt ? `Último backup: ${RS.fmtDateTime(s.lastBackupAt)}.` : 'Você ainda não fez nenhum backup.'} Dados de exemplo não entram no backup.</p>
+          <p class="card warn">Seus registros ficam guardados no navegador deste aparelho. <strong>Limpar os dados de navegação, desinstalar o navegador ou trocar de aparelho apaga os registros</strong> (no iPhone, o Safari também pode apagá-los após alguns dias sem uso se o app não estiver instalado na tela de início). Um backup recente é a única forma de recuperá-los.</p>
           <div class="btn-row">
             <button class="btn" id="bk-new">Criar backup</button>
             <button class="btn secondary" id="bk-restore">Restaurar backup</button>
@@ -77,7 +78,7 @@
           <p>O ReSignifica é uma ferramenta educativa e de autoconhecimento. Não faz diagnóstico, não oferece atendimento psicológico e não substitui terapia.</p>
           <a class="btn secondary" href="#/ajuda">${RS.icon('help')} Ajuda e apoio em crises</a>
         </section>
-        <p class="muted">ReSignifica · versão piloto 0.3.1 · briefing v1.0 + revisão do piloto (24/11/2026) · <a href="#/sobre">Sobre o ReSignifica</a></p>`;
+        <p class="muted">ReSignifica · versão piloto 0.3.2 · briefing v1.0 + revisão do piloto (24/11/2026) · <a href="#/sobre">Sobre o ReSignifica</a></p>`;
     },
     mount: (root) => {
       const { data } = RS.store.session;
@@ -123,7 +124,7 @@
       root.querySelector('#bk-new').addEventListener('click', async () => {
         const r = await RS.modal({
           title: 'Criar backup',
-          body: `<p>Escolha uma senha para proteger o backup. Pode ser diferente da senha do app. <strong>Anote-a: sem ela, o backup não pode ser aberto.</strong></p>
+          body: `<p>Escolha uma senha para proteger o backup. Pode ser diferente da senha do app.</p><p><strong>Anote a senha e guarde o arquivo em local seguro.</strong> Sem a senha, o backup não pode ser aberto, e não existe forma de recuperá-la. O arquivo fica fora do app: quem o tiver em mãos só consegue lê-lo com a senha.</p>
             <div class="field"><label for="bpw">Senha do backup</label><input id="bpw" name="bpw" type="password" autocomplete="new-password" minlength="8"><span class="hint">Mínimo de 8 caracteres.</span></div>
             <div class="field"><label for="bpw2">Confirme a senha</label><input id="bpw2" name="bpw2" type="password" autocomplete="new-password"></div>`,
           actions: [{ label: 'Cancelar', value: false, kind: 'secondary' }, { label: 'Criar e baixar', value: true }],
@@ -166,7 +167,7 @@
       });
 
       root.querySelector('#del-recs').addEventListener('click', async () => {
-        const ok = await RS.confirmDialog('Excluir todos os registros?', 'Todos os registros de pensamento e check-ins serão apagados. Sua conta continua ativa.', 'Excluir registros', true);
+        const ok = await RS.confirmDialog('Excluir todos os registros?', 'Todos os registros de pensamento e check-ins deste aparelho serão apagados definitivamente. Sua conta continua ativa. PDFs, exportações e backups salvos fora do app não são apagados.', 'Excluir registros', true);
         if (!ok) return;
         data.records = []; data.checkins = []; await RS.store.saveNow(); RS.report.reset(); RS.toast('Registros excluídos.'); RS.app.render();
       });
@@ -174,7 +175,7 @@
       root.querySelector('#del-acc').addEventListener('click', async () => {
         const r = await RS.modal({
           title: 'Excluir conta e dados',
-          body: '<p>Sua conta e <strong>todos</strong> os registros deste aparelho serão apagados definitivamente.</p><div class="field"><label for="cf">Digite EXCLUIR para confirmar</label><input id="cf" name="cf" type="text" autocomplete="off"></div>',
+          body: '<p>Sua conta e <strong>todos</strong> os registros deste aparelho serão apagados definitivamente. Isso é diferente de excluir só os registros: depois disso, não será possível entrar com este e-mail e senha.</p><p class=\"muted\">PDFs, exportações e backups que você salvou fora do app não são apagados. Apague-os manualmente, se quiser.</p><div class="field"><label for="cf">Digite EXCLUIR para confirmar</label><input id="cf" name="cf" type="text" autocomplete="off"></div>',
           actions: [{ label: 'Cancelar', value: false, kind: 'secondary' }, { label: 'Excluir definitivamente', value: true, kind: 'danger' }],
         });
         if (r.value !== true) return;

@@ -191,10 +191,15 @@
     <p>Um e-mail para entrar, um nome de preferência (opcional, pode ser fictício) e o conteúdo que você registra: situações, pensamentos, emoções, reflexões e notas. Esses registros podem revelar dados pessoais sensíveis.</p>
     <h2>Onde e como</h2>
     <p>Nesta versão de teste, tudo fica <strong>neste aparelho</strong>, criptografado com AES-256 a partir da sua senha. Nenhum registro é enviado a servidores.</p>
+    <h2>Como a proteção funciona</h2>
+    <ul><li>A senha nunca é guardada. Dela se deriva uma chave (PBKDF2-SHA256, 310 mil iterações, com sal aleatório) que cifra todo o conteúdo com AES-GCM de 256 bits.</li>
+    <li>A chave existe só na memória enquanto o app está aberto e desbloqueado. Ao bloquear, sair, recarregar ou ficar inativo, ela é descartada e é preciso digitar a senha de novo.</li>
+    <li>O app não usa servidores, contas na nuvem, análise de uso, anúncios nem serviços externos. Não há registros de uso (logs). O gerador de PDF roda no próprio aparelho.</li>
+    <li>Limpar os dados de navegação ou desinstalar o navegador apaga os registros. Use o backup para se proteger.</li></ul>
     <h2>Compartilhamento</h2>
     <ul><li>Nada é enviado a terceiros nem a terapeutas sem uma ação explícita sua.</li><li>Não são criados links públicos para relatórios.</li></ul>
     <h2>Privacidade não é anonimato</h2>
     <p>Usar um apelido ou nome fictício pode deixar você mais à vontade, mas não garante anonimato: o e-mail e o próprio conteúdo dos relatos podem identificar uma pessoa.</p>
     <h2>Seus direitos</h2>
-    <p>Em Perfil e privacidade você pode alterar seu nome de preferência, exportar seus dados, excluir registros e excluir a conta com todos os dados.</p>`;
+    <p>Em Perfil e privacidade você pode alterar seu nome de preferência, exportar seus dados, excluir registros e excluir a conta com todos os dados. Arquivos que você salvou fora do app (PDFs, exportações e backups) não são apagados pelo app.</p>`;
 })(window.RS);

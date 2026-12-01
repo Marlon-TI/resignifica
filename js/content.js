@@ -178,9 +178,9 @@ ${'{DISTORTIONS}'}
 <h2>Fundamentação</h2>
 <p>O ReSignifica se baseia em princípios da Terapia Cognitivo-Comportamental, como o registro de pensamentos, o questionamento socrático e a psicoeducação sobre emoções e padrões de pensamento.</p>
 <h2>Referências</h2>
-<ul><li>Beck, J. S. <em>Terapia Cognitivo-Comportamental: teoria e prática</em>. Artmed.</li>
-<li>Greenberger, D.; Padesky, C. A. <em>A mente vencendo o humor</em>. Artmed.</li></ul>
-<p class="muted">Lista provisória, a ser revisada pela responsável pelo conteúdo psicológico.</p>
+<ul><li>BECK, J. S. <em>Terapia cognitivo-comportamental: teoria e prática</em>. 3. ed. Porto Alegre: Artmed, 2022.</li>
+<li>GREENBERGER, D.; PADESKY, C. A. <em>A mente vencendo o humor: mude como você se sente, mudando o modo como você pensa</em>. 2. ed. Porto Alegre: Artmed, 2016.</li></ul>
+<p class="muted">Lista provisória: edição e ano a confirmar com a obra efetivamente utilizada pela responsável pelo conteúdo psicológico.</p>
 <h2>Limites</h2>
 <p>Ferramenta educativa e de autoconhecimento. Não realiza diagnósticos, não oferece atendimento psicológico e não substitui psicoterapia. Não monitora registros nem oferece atendimento em tempo real.</p>`;
 

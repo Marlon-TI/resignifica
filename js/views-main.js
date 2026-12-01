@@ -214,13 +214,15 @@
     render: () => `
       <h1>Ajuda</h1>
       <section class="card danger"><h2>Apoio em crises</h2>${C.CRISIS}</section>
-      <section class="card"><h2>Sobre o ReSignifica</h2><ul class="notice-list">${C.NOTICES.map((n) => `<li>${n}</li>`).join('')}</ul></section>
-      <section class="card"><h2>Como usar</h2>
+      <section class="card"><h2>Mais informações</h2>
+        <details><summary>Limites e privacidade do ReSignifica</summary><ul class="notice-list">${C.NOTICES.map((n) => `<li>${n}</li>`).join('')}</ul></details>
+        <details><summary>Como usar cada área</summary>
         <ul><li><strong>Meu momento:</strong> check-in rápido de como você está.</li>
         <li><strong>Registrar pensamento:</strong> 9 etapas guiadas, todas opcionais a partir da terceira. Você pode parar a qualquer momento; o rascunho é salvo automaticamente.</li>
         <li><strong>Outras perspectivas:</strong> perguntas para refletir sobre registros ainda sem reflexão.</li>
         <li><strong>Minha jornada:</strong> calendário e visão geral dos seus registros.</li>
-        <li><strong>Compartilhar com meu terapeuta:</strong> gere um PDF com o que você escolher. Nada é enviado sem a sua ação.</li></ul></section>`,
+        <li><strong>Compartilhar com meu terapeuta:</strong> gere um PDF com o que você escolher. Nada é enviado sem a sua ação.</li></ul></details>
+        <details><summary>Backup e troca de aparelho</summary><p>Os registros ficam só neste aparelho. Em Perfil e privacidade → Backup, crie um arquivo protegido por senha para trocar de aparelho ou se proteger contra perda. Sem a senha do backup, o arquivo não pode ser aberto.</p></details></section>`,
   };
 
   RS.views.privacy = { title: 'Política de Privacidade', nav: 'perfil', render: () => `<div class="card article"><h1>Política de Privacidade</h1>${RS.views.privacyText()}</div>` };

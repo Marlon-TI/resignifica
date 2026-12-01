@@ -19,7 +19,7 @@
     st = {
       stage: 'form', format: 'completo', period: '30', from: RS.toDateInput(RS.daysAgo(30)), to: RS.toDateInput(new Date()),
       excluded: new Set(), excludedCk: new Set(), fields: Object.fromEntries(FIELDS.map(([k]) => [k, true])),
-      includeDemo: !RS.demo.hasReal(), includeCheckins: true, nameMode: 'none', customName: '', talk: '', pdf: null, blocks: null,
+      includeDemo: false, includeCheckins: true, nameMode: 'none', customName: '', talk: '', pdf: null, blocks: null,
     };
   };
 
@@ -62,11 +62,12 @@
     const generatedAt = new Date().toISOString();
 
     // Cabeçalho e período
-    B.push({ t: 'title', text: `ReSignifica · Relatório ${full ? 'completo' : 'resumido'}` });
+    B.push({ t: 'title', text: `ReSignifica · Relatório de autorregistro (${full ? 'completo' : 'resumido'})` });
     B.push({ t: 'meta', text: `${r.label}: ${fmtDate(r.from.toISOString())} a ${fmtDate(r.to.toISOString())}` });
     const nm = reportName();
     if (nm) B.push({ t: 'meta', text: `Nome: ${nm}` });
-    B.push({ t: 'note', text: 'Relatório descritivo gerado pelo próprio usuário para apoiar a conversa com um profissional. Apresenta padrões descritivos; não é diagnóstico nem interpretação clínica.' });
+    B.push({ t: 'note', text: 'Relatório de autorregistro: tudo aqui foi escrito ou marcado pelo próprio usuário, para apoiar a conversa com um profissional. Não é laudo, parecer ou avaliação psicológica, nem diagnóstico ou interpretação clínica.' });
+    if (recs.some((x) => x.demo) || cks.some((c) => c.demo)) B.push({ t: 'note', text: 'Atenção: este relatório inclui DADOS DE EXEMPLO (fictícios), marcados com "exemplo".' });
 
     // Resumo
     B.push({ t: 'h2', text: 'Resumo dos registros' });
@@ -126,7 +127,7 @@
           }
           if (F.plano && x.planoAcao) rows.push(['Plano de ação', x.planoAcao]);
           if (F.notas && x.notas) rows.push(['Notas', x.notas]);
-          B.push({ t: 'rec', recId: x.id, title: `${i + 1}. ${fmtDateTime(x.when)}${x.status === 'completo' ? ' · com reflexão' : ' · breve'}`, rows });
+          B.push({ t: 'rec', recId: x.id, title: `${i + 1}. ${fmtDateTime(x.when)}${x.status === 'completo' ? ' · com reflexão' : ' · breve'}${x.demo ? ' · exemplo' : ''}`, rows });
         });
       }
       if (cks.length) {
@@ -139,7 +140,7 @@
           if (c.naoIdentifica) rows.push(['Identificação das emoções', 'Não consegui identificar o que estava sentindo']);
           if (F.notas && c.contribuiu) rows.push(['O que contribuiu', c.contribuiu]);
           if (F.notas && c.notas) rows.push(['Notas', c.notas]);
-          B.push({ t: 'rec', ckId: c.id, title: fmtDateTime(c.when), rows });
+          B.push({ t: 'rec', ckId: c.id, title: `${fmtDateTime(c.when)}${c.demo ? ' · exemplo' : ''}`, rows });
         });
       }
       if (F.emocoes && (recs.length || cks.length)) {
@@ -206,7 +207,7 @@
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     // Metadados neutros: sem nome, e-mail ou conteúdo do usuário
-    doc.setDocumentProperties({ title: 'Relatório ReSignifica', subject: '', author: '', keywords: '', creator: 'ReSignifica' });
+    doc.setDocumentProperties({ title: 'Relatório de autorregistro', subject: '', author: '', keywords: '', creator: 'ReSignifica' });
     const W = 210; const H = 297; const M = 18; const CW = W - 2 * M;
     const footer = B.find((b) => b.t === 'footer');
     let y = M;
@@ -281,6 +282,7 @@
               ${canShare() ? '<button class="btn secondary" id="sh">' + RS.icon('share') + ' Compartilhar…</button>' : ''}</div>
               <p class="muted mt mb0">${canShare() ? 'Ao compartilhar, você escolhe o aplicativo e o destinatário e confirma o envio nele.' : 'Este navegador não permite compartilhar arquivos diretamente. Baixe o PDF e envie pelo aplicativo que preferir.'}</p>
             </div>` : ''}
+          <div class="card warn no-print"><p class="mb0"><strong>Cuidado com o arquivo.</strong> O PDF pode ser aberto por qualquer pessoa que tiver acesso a ele e contém dados pessoais e sensíveis. Guarde e envie com cuidado, de preferência só ao profissional que você escolheu. Ocultar o nome não garante anonimato. Nada é enviado automaticamente.</p></div>
           <div class="report-preview" id="pv">${blocksToHTML(blocks, st.stage === 'preview')}</div>
           <div class="btn-row mt no-print">
             <button class="btn secondary" id="back">Voltar e ajustar</button>

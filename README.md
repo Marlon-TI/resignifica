@@ -1,4 +1,4 @@
-# ReSignifica · Versão piloto v0.3.1
+# ReSignifica · Versão piloto v0.3.2
 
 > *Um pensamento de cada vez.*
 > Implementação do **Briefing de produto v1.0** (23/11/2026), seguindo o escopo de MVP da §9.
@@ -7,6 +7,30 @@
 > **Versão de teste online:** https://marlon-ti.github.io/resignifica/ · Guia rápido: [COMO-TESTAR.md](COMO-TESTAR.md)
 
 ---
+
+## Versão 0.3.2 (orientações finais, 01/12/2026)
+
+Ajustes das *Orientações finais v0.3.1*, com o checklist de aceite documentado em **[TESTES-ACEITE.md](TESTES-ACEITE.md)** (48/48 verificações automatizadas).
+
+### Segurança e dados (documentação técnica, §9)
+
+```
+ senha ──PBKDF2-SHA256 (310 mil iterações, sal aleatório 16 B)──▶ chave AES-GCM 256 (só em memória)
+                                                                    │
+ IndexedDB "resignifica"                                            ▼
+   accounts: id, e-mail, nome, sal, verificador cifrado      cifra/decifra o cofre
+   vaults:   todo o conteúdo cifrado (IV aleatório por gravação)
+```
+
+| Tema | Comportamento |
+|---|---|
+| Senha | Nunca é gravada; só o verificador cifrado |
+| Bloqueio / saída / recarga / inatividade | A chave é descartada da memória; é preciso digitar a senha |
+| Logs | Nenhum. O app não registra uso nem erros em servidor |
+| Serviços externos | Nenhum. Sem backend, analytics, anúncios ou CDN; jsPDF é servido localmente; CSP `default-src 'self'` |
+| Compartilhamento | Só por ação explícita: baixar ou compartilhar PDF, exportar JSON, criar backup |
+| Limpeza do navegador | **Apaga os registros.** Mitigação: backup cifrado e pedido de armazenamento persistente |
+| Exclusões | "Excluir registros" mantém a conta; "Excluir conta" exige digitar EXCLUIR. Nenhuma apaga arquivos salvos fora do app |
 
 ## Versão 0.3.1 (25/11/2026)
 

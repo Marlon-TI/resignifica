@@ -120,7 +120,7 @@
           <button type="button" data-p="0" aria-pressed="${period === 0}">Todo o histórico</button></div>
 
         <section class="card mt">
-          <h2>${period === 7 ? 'Resumo da semana' : period === 30 ? 'Resumo do mês' : 'Resumo geral'}</h2>
+          <h2>${period === 7 ? 'Resumo dos últimos 7 dias' : period === 30 ? 'Resumo dos últimos 30 dias' : 'Resumo de todo o histórico'}</h2>
           <div class="stat-row"><div class="stat"><b>${pr.length}</b><span>registros de pensamento</span></div>
             <div class="stat"><b>${completos}</b><span>com reflexão</span></div>
             <div class="stat"><b>${pc.length}</b><span>check-ins</span></div></div>
