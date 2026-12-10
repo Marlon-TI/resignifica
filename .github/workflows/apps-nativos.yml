@@ -72,7 +72,11 @@ jobs:
             adb shell monkey -p br.com.resignifica.app -c android.intent.category.LAUNCHER 1
             sleep 20
             adb exec-out screencap -p > dist/android-tela-inicial.png
+            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml dist/android-ui.xml
             adb logcat -d | grep -iE "Capacitor|chromium|Console|AndroidRuntime" > dist/android-logcat.txt || true
+            echo "== Textos na tela =="; grep -oE 'text="[^"]+"' dist/android-ui.xml | head -40 || true
+            echo "== Logcat =="; tail -n 60 dist/android-logcat.txt
+            grep -q "ReSignifica" dist/android-ui.xml
             ! grep -iE "Uncaught|FATAL EXCEPTION|Content Security Policy" dist/android-logcat.txt
 
       - uses: actions/upload-artifact@v4
