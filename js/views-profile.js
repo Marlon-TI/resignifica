@@ -24,8 +24,8 @@
           <p class="muted">Opcionais. Um convite gentil para registrar como você está. Sem cobranças por dias sem uso.</p>
           <label class="check"><input type="checkbox" id="rm-on" ${s.reminder.enabled ? 'checked' : ''}> <span>Ativar lembrete diário</span></label>
           <div class="field" style="max-width:200px"><label for="rm-t">Horário</label><input id="rm-t" type="time" value="${esc(s.reminder.time)}" ${s.reminder.enabled ? '' : 'disabled'}></div>
-          <p class="muted mb0">${notif === 'granted' ? 'Notificações permitidas neste navegador.' : notif === 'denied' ? 'As notificações estão bloqueadas neste navegador; o lembrete aparecerá dentro do app.' : notif === 'unsupported' ? 'Este navegador não suporta notificações; o lembrete aparecerá dentro do app.' : 'Ao ativar, o navegador pode pedir permissão para notificações.'}
-            Nesta versão o lembrete funciona enquanto o app estiver aberto ou em segundo plano no navegador.</p>
+          ${RS.native.isNative ? `<p class="muted mb0">O lembrete é agendado pelo celular e chega mesmo com o app fechado. Se não aparecer, confira se as notificações do ReSignifica estão permitidas nas configurações do aparelho.</p>` : `<p class="muted mb0">${notif === 'granted' ? 'Notificações permitidas neste navegador.' : notif === 'denied' ? 'As notificações estão bloqueadas neste navegador; o lembrete aparecerá dentro do app.' : notif === 'unsupported' ? 'Este navegador não suporta notificações; o lembrete aparecerá dentro do app.' : 'Ao ativar, o navegador pode pedir permissão para notificações.'}
+            Nesta versão o lembrete funciona enquanto o app estiver aberto ou em segundo plano no navegador.</p>`}
         </section>
 
         <section class="card"><h2>Segurança</h2>
@@ -95,10 +95,16 @@
       const on = root.querySelector('#rm-on'); const t = root.querySelector('#rm-t');
       on.addEventListener('change', async () => {
         s.reminder.enabled = on.checked; t.disabled = !on.checked;
+        if (RS.native.isNative) {
+          RS.store.save();
+          const st = await RS.native.syncReminder(s.reminder, true);
+          RS.toast(!on.checked ? 'Lembrete desativado.' : st === 'scheduled' ? `Lembrete ativado para ${s.reminder.time}.` : 'Lembrete salvo, mas as notificações estão bloqueadas. Permita nas configurações do celular.', 6000);
+          return RS.app.render();
+        }
         if (on.checked && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (x) { /* ok */ } }
         RS.store.save(); RS.toast(on.checked ? `Lembrete ativado para ${s.reminder.time}.` : 'Lembrete desativado.'); RS.app.render();
       });
-      t.addEventListener('change', () => { if (t.value) { s.reminder.time = t.value; s.lastReminderDay = null; RS.store.save(); RS.toast(`Lembrete às ${t.value}.`); } });
+      t.addEventListener('change', () => { if (t.value) { s.reminder.time = t.value; s.lastReminderDay = null; RS.store.save(); if (RS.native.isNative) RS.native.syncReminder(s.reminder, false); RS.toast(`Lembrete às ${t.value}.`); } });
 
       root.querySelector('#al').addEventListener('change', (e) => { s.autoLockMin = +e.target.value; RS.store.save(); RS.toast('Preferência salva.'); });
 
@@ -117,8 +123,10 @@
         const ok = await RS.confirmDialog('Exportar dados', 'O arquivo terá todos os seus registros <strong>sem criptografia</strong>. Guarde-o em local seguro e não o envie a quem não deva ter acesso.', 'Exportar');
         if (!ok) return;
         const blob = new Blob([JSON.stringify(RS.store.exportData(), null, 2)], { type: 'application/json' });
-        RS.downloadBlob(blob, `ReSignifica-dados-${RS.toDateInput(new Date())}.json`);
-        RS.toast('Arquivo exportado para este aparelho.');
+        try {
+          const r = await RS.downloadBlob(blob, `ReSignifica-dados-${RS.toDateInput(new Date())}.json`);
+          RS.toast(r === 'cancelled' ? 'Exportação cancelada. Nada foi salvo.' : r === 'shared' ? 'Arquivo entregue ao destino escolhido.' : 'Arquivo exportado para este aparelho.');
+        } catch (e) { console.error(e); RS.toast('Não foi possível exportar.'); }
       });
 
       root.querySelector('#bk-new').addEventListener('click', async () => {
@@ -127,16 +135,17 @@
           body: `<p>Escolha uma senha para proteger o backup. Pode ser diferente da senha do app.</p><p><strong>Anote a senha e guarde o arquivo em local seguro.</strong> Sem a senha, o backup não pode ser aberto, e não existe forma de recuperá-la. O arquivo fica fora do app: quem o tiver em mãos só consegue lê-lo com a senha.</p>
             <div class="field"><label for="bpw">Senha do backup</label><input id="bpw" name="bpw" type="password" autocomplete="new-password" minlength="8"><span class="hint">Mínimo de 8 caracteres.</span></div>
             <div class="field"><label for="bpw2">Confirme a senha</label><input id="bpw2" name="bpw2" type="password" autocomplete="new-password"></div>`,
-          actions: [{ label: 'Cancelar', value: false, kind: 'secondary' }, { label: 'Criar e baixar', value: true }],
+          actions: [{ label: 'Cancelar', value: false, kind: 'secondary' }, { label: RS.native.isNative ? 'Criar e salvar' : 'Criar e baixar', value: true }],
         });
         if (r.value !== true) return;
         if ((r.data.bpw || '').length < 8) return RS.toast('A senha do backup precisa ter pelo menos 8 caracteres.');
         if (r.data.bpw !== r.data.bpw2) return RS.toast('As senhas não conferem. Nenhum backup foi criado.');
         try {
           const blob = await RS.backup.create(r.data.bpw);
-          RS.downloadBlob(blob, `ReSignifica-backup-${RS.toDateInput(new Date())}.json`);
+          const how = await RS.downloadBlob(blob, `ReSignifica-backup-${RS.toDateInput(new Date())}.json`);
+          if (how === 'cancelled') return RS.toast('Backup cancelado. Nenhum arquivo foi salvo.');
           s.lastBackupAt = new Date().toISOString(); RS.store.save();
-          RS.toast('Backup criado e baixado neste aparelho. Guarde o arquivo e a senha em local seguro.', 6000);
+          RS.toast(how === 'shared' ? 'Backup criado e entregue ao destino escolhido. Guarde o arquivo e a senha em local seguro.' : 'Backup criado e baixado neste aparelho. Guarde o arquivo e a senha em local seguro.', 6000);
           RS.app.render();
         } catch (e) { console.error(e); RS.toast('Não foi possível criar o backup.'); }
       });

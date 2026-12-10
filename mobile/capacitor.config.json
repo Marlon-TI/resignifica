@@ -1,0 +1,21 @@
+{
+  "appId": "br.com.resignifica.app",
+  "appName": "ReSignifica",
+  "webDir": "www",
+  "backgroundColor": "#F3FAF3",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#F3FAF3"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_resignifica",
+      "iconColor": "#2F7A57"
+    }
+  }
+}

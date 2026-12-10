@@ -1,0 +1,111 @@
+name: Apps nativos (Android e iOS)
+
+on:
+  push:
+    branches: [app-nativo]
+    paths: ['mobile/**', 'js/**', 'css/**', 'icons/**', 'vendor/**', 'index.html', '.github/workflows/apps-nativos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (APK + AAB)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: node scripts/sync-web.mjs && npx cap sync android
+
+      - name: Preparar chave de assinatura
+        env: { KS_B64: '${{ secrets.ANDROID_KEYSTORE_B64 }}' }
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Sem segredo ANDROID_KEYSTORE_B64: só o APK de teste é gerado (AAB da Play Store exige a chave de release)."
+          fi
+
+      - name: Compilar
+        working-directory: mobile/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          mkdir -p ../../dist
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/*.apk ../../dist/ReSignifica-teste.apk
+          if [ -n "$ANDROID_KEYSTORE_FILE" ]; then
+            ./gradlew --no-daemon bundleRelease
+            cp app/build/outputs/bundle/release/*.aab ../../dist/ReSignifica-playstore.aab
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with: { name: ReSignifica-android, path: dist/, retention-days: 30 }
+
+      - name: Habilitar KVM (emulador)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Teste de fumaça no emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          working-directory: .
+          script: |
+            adb install -r dist/ReSignifica-teste.apk
+            adb logcat -c
+            adb shell monkey -p br.com.resignifica.app -c android.intent.category.LAUNCHER 1
+            sleep 20
+            adb exec-out screencap -p > dist/android-tela-inicial.png
+            adb logcat -d | grep -iE "Capacitor|chromium|Console|AndroidRuntime" > dist/android-logcat.txt || true
+            ! grep -iE "Uncaught|FATAL EXCEPTION|Content Security Policy" dist/android-logcat.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android-teste-emulador, path: 'dist/android-*', retention-days: 14 }
+
+  ios:
+    name: iOS (compilação no simulador)
+    runs-on: macos-26
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: node scripts/sync-web.mjs && npx cap sync ios
+      - name: Compilar para o simulador (sem assinatura)
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 30
+      - name: Abrir no simulador e tirar print
+        working-directory: mobile/ios/App
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-9]|iPhone 2[0-9]" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$DEVICE" br.com.resignifica.app
+          sleep 20
+          mkdir -p ../../../dist
+          xcrun simctl io "$DEVICE" screenshot ../../../dist/ios-tela-inicial.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-teste-simulador, path: 'dist/', retention-days: 14 }

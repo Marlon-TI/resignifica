@@ -86,11 +86,15 @@ window.RS = window.RS || {};
     return r.value === true;
   };
 
-  const downloadBlob = (blob, name) => {
+  /* No navegador: baixa o arquivo. No app nativo: abre o menu do sistema para salvar ou enviar.
+     Retorna 'downloaded', 'shared' ou 'cancelled'. */
+  const downloadBlob = async (blob, name) => {
+    if (RS.native && RS.native.isNative) return RS.native.shareFile(blob, name);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    return 'downloaded';
   };
 
   /* Ícones SVG inline (traço) */

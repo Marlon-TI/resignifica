@@ -278,7 +278,7 @@
           <p class="muted">${st.stage === 'done' ? 'O PDF foi gerado neste aparelho. Ele não foi enviado a ninguém.' : 'O PDF terá exatamente este conteúdo. Revise e, se quiser, remova itens antes de gerar.'}</p>
           ${st.stage === 'done' ? `
             <div class="card soft no-print">
-              <div class="btn-row"><button class="btn" id="dl">Baixar PDF</button>
+              <div class="btn-row"><button class="btn" id="dl">${RS.native.isNative ? 'Salvar PDF' : 'Baixar PDF'}</button>
               ${canShare() ? '<button class="btn secondary" id="sh">' + RS.icon('share') + ' Compartilhar…</button>' : ''}</div>
               <p class="muted mt mb0">${canShare() ? 'Ao compartilhar, você escolhe o aplicativo e o destinatário e confirma o envio nele.' : 'Este navegador não permite compartilhar arquivos diretamente. Baixe o PDF e envie pelo aplicativo que preferir.'}</p>
             </div>` : ''}
@@ -387,7 +387,10 @@
       if (nw) nw.addEventListener('click', () => { reset(); RS.app.render(); });
       const fname = () => `ReSignifica-relatorio-${RS.toDateInput(new Date())}.pdf`;
       const dl = root.querySelector('#dl');
-      if (dl) dl.addEventListener('click', () => { RS.downloadBlob(st.pdf, fname()); RS.toast('PDF baixado neste aparelho.'); });
+      if (dl) dl.addEventListener('click', async () => {
+        try { const r = await RS.downloadBlob(st.pdf, fname()); if (r === 'downloaded') RS.toast('PDF baixado neste aparelho.'); else if (r === 'cancelled') RS.toast('Nada foi salvo.'); }
+        catch (e) { console.error(e); RS.toast('Não foi possível salvar o PDF.'); }
+      });
       const sh = root.querySelector('#sh');
       if (sh) sh.addEventListener('click', async () => {
         const ok = await RS.modal({
@@ -400,6 +403,13 @@
           actions: [{ label: 'Cancelar', value: false, kind: 'secondary' }, { label: 'Entendi, escolher destino', value: true }],
         });
         if (ok.value !== true) return;
+        if (RS.native && RS.native.isNative) {
+          try {
+            const r = await RS.native.shareFile(st.pdf, fname(), 'Relatório ReSignifica');
+            RS.toast(r === 'cancelled' ? 'Compartilhamento cancelado. Nada foi enviado.' : 'O menu de compartilhamento foi concluído. Confirme no aplicativo escolhido se o envio foi feito.', 6000);
+          } catch (e) { console.error(e); RS.toast('Não foi possível abrir o compartilhamento.', 5000); }
+          return;
+        }
         const file = new File([st.pdf], fname(), { type: 'application/pdf' });
         try {
           await navigator.share({ files: [file], title: 'Relatório ReSignifica' });
@@ -412,6 +422,7 @@
   };
 
   function canShare() {
+    if (RS.native && RS.native.isNative) return true;
     try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; }
   }
 

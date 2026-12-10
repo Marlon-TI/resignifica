@@ -126,6 +126,7 @@
     timers.forEach(clearInterval);
     timers = [setInterval(checkIdle, 15000), setInterval(checkReminder, 30000)];
     setTimeout(checkReminder, 2000);
+    if (RS.native.isNative) RS.native.syncReminder(RS.store.session.data.settings.reminder, false);
     app.innerHTML = ''; lastPath = null;
   }
   function checkIdle() {
@@ -149,7 +150,7 @@
   /* ---------- Lembretes (texto neutro, sem conteúdo emocional) ---------- */
   function checkReminder() {
     const s = RS.store.session;
-    if (!s.key) return;
+    if (!s.key || RS.native.isNative) return; // no app nativo o sistema entrega o lembrete
     const r = s.data.settings.reminder;
     if (!r || !r.enabled) return;
     const now = new Date();
@@ -176,7 +177,7 @@
   }
   render();
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !RS.native.isNative) {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
 })(window.RS);
