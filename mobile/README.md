@@ -29,11 +29,14 @@ No navegador, `RS.native.isNative` é `false` e nada muda.
 
 ### Android (sem precisar de nada instalado)
 
-Todo push na branch `app-nativo` roda o workflow **Apps nativos** no GitHub Actions:
+**Link fixo (sempre a versão mais nova):**
+https://github.com/Marlon-TI/resignifica/releases/download/android/ReSignifica.apk
 
-1. Abra *Actions → Apps nativos → última execução*.
-2. Baixe o artefato **ReSignifica-android** → `ReSignifica-teste.apk`.
-3. No celular: abra o APK, permita "instalar apps desconhecidos" para o navegador/arquivos.
+Abra no celular Android, baixe e toque no arquivo. Na primeira vez o Android pede para
+permitir "instalar apps desconhecidos" para o navegador.
+
+Todo push na branch `app-nativo` roda o workflow **Apps nativos**, que compila, testa no
+emulador e substitui o APK desse link.
 
 O APK de teste é assinado com `android/app/teste.keystore` (no repositório, de propósito):
 cada versão nova instala por cima da anterior **sem apagar os dados**. Não serve para a Play Store.

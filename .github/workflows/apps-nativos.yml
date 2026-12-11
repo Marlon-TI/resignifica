@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # publicar o APK na release "android" (link fixo de download)
 
 jobs:
   android:
@@ -80,6 +80,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android-teste-emulador, path: 'dist/android-*', retention-days: 14 }
+
+      - name: Publicar APK no link fixo (release "android")
+        working-directory: .
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cp dist/ReSignifica-teste.apk dist/ReSignifica.apk
+          gh release delete android --yes --cleanup-tag || true
+          gh release create android dist/ReSignifica.apk --target "$GITHUB_SHA" \
+            --title "ReSignifica para Android (versão de teste)" \
+            --notes "Baixe o ReSignifica.apk abaixo no celular Android e abra o arquivo para instalar. Versão de teste gerada automaticamente (build ${{ github.run_number }}). Cada versão nova instala por cima da anterior sem apagar os dados."
 
   ios:
     name: iOS (compilação no simulador)
