@@ -1,0 +1,246 @@
+name: Lojas (Google Play e App Store)
+
+# Gera os pacotes de LOJA, separados do workflow de teste (apps-nativos.yml):
+#   Android -> .aab assinado com a chave de upload (e, opcional, envio à Play como rascunho)
+#   iOS     -> .ipa assinado e enviado ao TestFlight
+#
+# Sem os segredos, roda em modo ENSAIO: compila tudo do mesmo jeito (Android com uma chave
+# descartável, iOS sem assinatura) só para provar que o build de loja funciona.
+# Nada de ensaio pode ir para a loja. Guia completo: lojas/README.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      plataforma:
+        description: 'O que gerar'
+        type: choice
+        options: [ambas, android, ios]
+        default: ambas
+  push:
+    tags: ['loja-v*']        # ex.: git tag loja-v0.4.0 && git push origin loja-v0.4.0
+  pull_request:
+    paths: ['.github/workflows/lojas.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lojas-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  versao:
+    name: Número do build
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      # Minutos desde 1970: sempre cresce, cabe no limite do Android (2.100.000.000)
+      # e serve igual para o versionCode (Android) e o CFBundleVersion (iOS).
+      - id: v
+        run: echo "build=$(( $(date -u +%s) / 60 ))" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android (.aab da Play Store)
+    needs: versao
+    if: github.event_name != 'workflow_dispatch' || inputs.plataforma != 'ios'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: mobile } }
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: node scripts/sync-web.mjs && npx cap sync android
+
+      - name: Chave de upload (ou chave descartável no ensaio)
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/upload.jks"
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$KS"
+            { echo "MODO=loja"; echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS"; echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"; echo "ANDROID_KEY_PASSWORD=$KEY_PASS"; } >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sem o segredo ANDROID_KEYSTORE_B64: modo ENSAIO (chave descartável). O .aab gerado NÃO serve para a Play Store."
+            keytool -genkeypair -keystore "$KS" -alias ensaio -keyalg RSA -keysize 2048 -validity 1 \
+              -storepass ensaio123 -keypass ensaio123 -dname "CN=Ensaio, O=ReSignifica, C=BR"
+            { echo "MODO=ensaio"; echo "ANDROID_KEYSTORE_PASSWORD=ensaio123"; echo "ANDROID_KEY_ALIAS=ensaio"; echo "ANDROID_KEY_PASSWORD=ensaio123"; } >> "$GITHUB_ENV"
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$KS" >> "$GITHUB_ENV"
+
+      - name: Gerar .aab de release
+        working-directory: mobile/android
+        env: { VERSION_CODE: '${{ needs.versao.outputs.build }}' }
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease
+          mkdir -p ../../dist
+          NOME=ReSignifica-playstore-${VERSION_CODE}.aab
+          [ "$MODO" = ensaio ] && NOME=ENSAIO-nao-enviar-${VERSION_CODE}.aab
+          cp app/build/outputs/bundle/release/app-release.aab "../../dist/$NOME"
+          echo "AAB=dist/$NOME" >> "$GITHUB_ENV"
+
+      - name: Conferir assinatura
+        working-directory: .
+        run: |
+          jarsigner -verify "$AAB" | tail -n 1
+          keytool -printcert -jarfile "$AAB" | grep -E "Owner|SHA256:" | head -n 2
+          {
+            echo "### Android ($MODO)"
+            echo "- Arquivo: \`$(basename "$AAB")\` (aba *Artifacts* desta execução)"
+            echo "- versionCode: ${{ needs.versao.outputs.build }}"
+            echo "- Certificado: $(keytool -printcert -jarfile "$AAB" | grep -m1 'SHA256:' | xargs)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with: { name: android-playstore, path: dist/*.aab, retention-days: 30 }
+
+      # Opcional. Só depois que o PRIMEIRO .aab tiver sido enviado à mão pelo Play Console.
+      # Sobe para o teste interno como rascunho: a publicação continua sendo um clique seu.
+      - name: Enviar à Play (teste interno, rascunho)
+        if: env.MODO == 'loja' && env.PLAY_JSON != ''
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: br.com.resignifica.app
+          releaseFiles: ${{ env.AAB }}
+          track: internal
+          status: draft
+
+  ios:
+    name: iOS (TestFlight)
+    needs: versao
+    if: github.event_name != 'workflow_dispatch' || inputs.plataforma != 'android'
+    runs-on: macos-26
+    defaults: { run: { working-directory: mobile } }
+    env:
+      CERT_B64: ${{ secrets.IOS_DIST_CERT_P12_B64 }}
+      CERT_PASS: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      PROFILE_B64: ${{ secrets.IOS_PROFILE_B64 }}
+      TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BUILD: ${{ needs.versao.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: npm ci
+      - run: node scripts/sync-web.mjs && npx cap sync ios
+
+      - name: Modo (loja ou ensaio)
+        run: |
+          FALTAM=""
+          for s in CERT_B64 CERT_PASS PROFILE_B64 TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -z "${!s}" ] && FALTAM="$FALTAM $s"
+          done
+          if [ -z "$FALTAM" ]; then echo "MODO=loja" >> "$GITHUB_ENV"
+          else
+            echo "MODO=ensaio" >> "$GITHUB_ENV"
+            echo "::warning::Segredos do iOS ausentes ($FALTAM): modo ENSAIO, compila o Release para iPhone sem assinar e não envia nada."
+          fi
+
+      - name: Instalar certificado e perfil
+        if: env.MODO == 'loja'
+        run: |
+          KC="$RUNNER_TEMP/assinatura.keychain-db"; KC_PASS=$(uuidgen)
+          echo "KC=$KC" >> "$GITHUB_ENV"
+          echo "$CERT_B64" | base64 -D > "$RUNNER_TEMP/dist.p12"
+          curl -fsSL -o "$RUNNER_TEMP/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$KC" -T /usr/bin/codesign || true
+          security import "$RUNNER_TEMP/dist.p12" -k "$KC" -P "$CERT_PASS" -A -t cert -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$KC"
+
+          echo "$PROFILE_B64" | base64 -D > "$RUNNER_TEMP/perfil.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/perfil.mobileprovision" > "$RUNNER_TEMP/perfil.plist"
+          UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/perfil.plist")
+          NOME=$(plutil -extract Name raw "$RUNNER_TEMP/perfil.plist")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$RUNNER_TEMP/perfil.mobileprovision" "$d/$UUID.mobileprovision"
+          done
+          echo "PERFIL=$NOME" >> "$GITHUB_ENV"
+          echo "Perfil: $NOME ($UUID)"
+
+      - name: Assinatura manual só no app (configuração Release)
+        if: env.MODO == 'loja'
+        working-directory: mobile/ios/App
+        run: |
+          # Só na cópia da CI. No Xcode do Mac o projeto continua em assinatura automática.
+          perl -0pi -e 's{(504EC3181FED79650016851F /\* Release \*/ = \{.*?)CODE_SIGN_STYLE = Automatic;}{$1CODE_SIGN_STYLE = Manual;\n\t\t\t\tDEVELOPMENT_TEAM = $ENV{TEAM_ID};\n\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "$ENV{PERFIL}";}s' App.xcodeproj/project.pbxproj
+          grep -n "PROVISIONING_PROFILE_SPECIFIER" App.xcodeproj/project.pbxproj
+
+      - name: Archive
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -version
+          if [ "$MODO" = loja ]; then ASSINAR=""; else ASSINAR="CODE_SIGNING_ALLOWED=NO"; fi
+          set -o pipefail
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/App.xcarchive \
+            CURRENT_PROJECT_VERSION="$BUILD" $ASSINAR archive | tail -n 40
+          /usr/libexec/PlistBuddy -c 'Print :ApplicationProperties' build/App.xcarchive/Info.plist
+
+      - name: Exportar .ipa
+        if: env.MODO == 'loja'
+        working-directory: mobile/ios/App
+        run: |
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>br.com.resignifica.app</key><string>${PERFIL}</string></dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          set -o pipefail
+          xcodebuild -exportArchive -archivePath build/App.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist -exportPath build/export | tail -n 20
+          mkdir -p ../../../dist && cp build/export/*.ipa "../../../dist/ReSignifica-${BUILD}.ipa"
+
+      - name: Enviar ao TestFlight
+        if: env.MODO == 'loja'
+        working-directory: .
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          xcrun altool --upload-app -f "dist/ReSignifica-${BUILD}.ipa" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          {
+            echo "### iOS (loja)"
+            echo "- Build ${BUILD} enviado ao App Store Connect. Aparece no TestFlight em ~10 a 30 min, após o processamento."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resumo do ensaio
+        if: env.MODO == 'ensaio'
+        run: |
+          echo "### iOS (ensaio): o Release para iPhone compila. Nada foi assinado nem enviado." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: env.MODO == 'loja'
+        with: { name: ios-appstore, path: dist/*.ipa, retention-days: 30 }
+
+      - name: Limpar chaves
+        if: always()
+        run: |
+          [ -n "$KC" ] && security delete-keychain "$KC" || true
+          rm -f "$HOME/.appstoreconnect/private_keys/"*.p8 "$RUNNER_TEMP/dist.p12"

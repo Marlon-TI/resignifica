@@ -75,9 +75,9 @@ No Xcode: *Signing & Capabilities* → escolha seu Team (Apple ID) → conecte o
 cd mobile && npm ci && npm run sync && npx cap open android
 ```
 
-## Antes de publicar nas lojas
+## Publicar nas lojas
 
-- `appId` = `br.com.resignifica.app`. **Não muda depois de publicado.** Troque agora se quiser outro.
-- Política de privacidade em URL pública (obrigatória nas duas lojas, ainda mais para app de saúde mental).
-- Google Play: formulário de Segurança dos dados e declaração de app de saúde.
-- Apple: "Privacy Nutrition Label"; a revisão costuma questionar app que é "só um site" (guideline 4.2). O lembrete nativo e o funcionamento offline ajudam.
+Passo a passo completo, segredos, textos das fichas e capturas: [`lojas/README.md`](../lojas/README.md).
+
+- `appId` = `br.com.resignifica.app`. **Não muda depois de publicado.**
+- Os pacotes de loja (`.aab` e `.ipa`) saem do workflow **Lojas** (`.github/workflows/lojas.yml`), não deste.
